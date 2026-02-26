@@ -1,20 +1,24 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
+import { config } from '../config';
+import { AuthPayload } from '../types';
 
-// Middleware for JWT Authentication
-export const authenticateJWT = (req: Request, res: Response, next: NextFunction) => {
-    const authHeader = req.headers['authorization'];
-    const token = authHeader && authHeader.split(' ')[1];
+export interface AuthRequest extends Request {
+  user?: AuthPayload;
+}
 
-    if (token == null) {
-        return res.sendStatus(401); // Unauthorized
-    }
+export function authenticate(req: AuthRequest, res: Response, next: NextFunction) {
+  const authHeader = req.headers.authorization;
+  if (!authHeader || !authHeader.startsWith('Bearer ')) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
 
-    jwt.verify(token, process.env.JWT_SECRET as string, (err, user) => {
-        if (err) {
-            return res.sendStatus(403); // Forbidden
-        }
-        req.user = user;
-        next(); // Proceed to the next middleware or route handler
-    });
-};
+  const token = authHeader.substring(7);
+  try {
+    const payload = jwt.verify(token, config.jwtSecret) as AuthPayload;
+    req.user = payload;
+    next();
+  } catch (err) {
+    return res.status(401).json({ error: 'Invalid token' });
+  }
+}
